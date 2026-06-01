@@ -1,0 +1,494 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ENUMS
+enum KYCStatus {
+  PENDING
+  SUBMITTED
+  APPROVED
+  REJECTED
+}
+
+enum AccountStatus {
+  ACTIVE
+  SUSPENDED
+  BANNED
+}
+
+enum PlatformType {
+  BOTZYAI
+  BTEXCHANGE
+}
+
+enum BotType {
+  QUANTUM_SHIELD
+  NEURAL_SYNC
+  MASTER_VERTEX
+  BT_STANDARD
+}
+
+enum InvestmentStatus {
+  ACTIVE
+  EXPIRED
+  WITHDRAWN
+}
+
+enum TransactionType {
+  DEPOSIT
+  WITHDRAWAL
+  TRANSFER_IN
+  TRANSFER_OUT
+  TRADING_PROFIT
+  REFERRAL_BONUS
+  TIER_BONUS
+  GRAVITY_FLOW
+  SHER_FUND
+  LEADERSHIP_REWARD
+  COMPOUND
+  PENALTY
+  FEE
+  LEVEL_REWARD
+  COMMUNITY_REWARD
+  SAME_RANK_REWARD
+}
+
+enum Network {
+  TRC20
+  ERC20
+  BEP20
+  INTERNAL
+}
+
+enum WalletType {
+  MAIN
+  TRADING
+  REWARD
+  EXTERNAL
+}
+
+enum TransactionStatus {
+  PENDING
+  CONFIRMING
+  COMPLETED
+  FAILED
+  CANCELLED
+  REJECTED
+  PROCESSING
+}
+
+enum SherFundStatus {
+  PENDING
+  DISTRIBUTED
+}
+
+enum LeadershipRankName {
+  RISING_STAR
+  SUPER_STAR
+  SILVER_MOON
+  GOLDEN_MOON
+  SOLAR_FLARE
+  GALAXY_MASTER
+  UNIVERSAL_LEGEND
+}
+
+// MODELS
+
+model User {
+  id                String        @id @default(uuid())
+  email             String        @unique
+  phoneNumber       String?
+  fullName          String
+  passwordHash      String
+  pinHash           String
+  referralCode      String        @unique // RBxxxxxx
+  referredById      String?
+  referredBy        User?         @relation("ReferralRelation", fields: [referredById], references: [id])
+  referrals         User[]        @relation("ReferralRelation")
+  emailVerified     Boolean       @default(false)
+  phoneVerified     Boolean       @default(false)
+  kycStatus         KYCStatus     @default(PENDING)
+  twoFaEnabled      Boolean       @default(false)
+  twoFaSecret       String?
+  vipLevel          Int           @default(0)
+  accountStatus     AccountStatus @default(ACTIVE)
+  lastLoginAt       DateTime?
+  ipAddressLog      String[]
+  deviceFingerprint String?
+
+  legacyNomineeName     String?
+  legacyNomineeContact  String?
+  legacyNomineeRelation String?
+  legacyTriggerDate     DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  wallet                    Wallet?
+  investments               Investment[]
+  dailyProfits              DailyProfit[]
+  transactions              Transaction[]          @relation("UserTransactions")
+  relatedTransactions       Transaction[]          @relation("RelatedTransactions")
+  deposits                  Deposit[]
+  withdrawals               Withdrawal[]
+  referralRecordsAsReferrer Referral[]             @relation("Referrer")
+  referralRecordsAsReferred Referral[]             @relation("Referred")
+  teamTierBonuses           TeamTierBonus[]        @relation("BonusRecipient")
+  teamTierBonusesSourced    TeamTierBonus[]        @relation("BonusSource")
+  gravityFlowEvents         GravityFlowEvent[]     @relation("GravityRecipient")
+  gravityFlowWithdraws      GravityFlowEvent[]     @relation("GravityWithdrawer")
+  sherFundScores            SherFundScore[]
+  leadershipRanks           LeadershipRank[]
+  leadershipEarnings        LeadershipEarnings[]
+  btInvestments             BTExchangeInvestment[]
+  btLevelRewards            BTLevelReward[]        @relation("BTLevelRecipient")
+  btLevelRewardsSourced     BTLevelReward[]        @relation("BTLevelSource")
+  btPartnerRanks            BTPartnerRank[]
+  btSameRankIncomes         BTSameRankIncome[]     @relation("BTSameRankRecipient")
+  btSameRankIncomesSourced  BTSameRankIncome[]     @relation("BTSameRankSource")
+  compoundLogs              CompoundLog[]
+  depositAddresses          DepositAddress[]
+  notifications             Notification[]
+  auditLogs                 AuditLog[]
+}
+
+model Wallet {
+  id                 String   @id @default(uuid())
+  userId             String   @unique
+  user               User     @relation(fields: [userId], references: [id])
+  mainBalance        Decimal  @default(0) @db.Decimal(18, 8)
+  tradingBalance     Decimal  @default(0) @db.Decimal(18, 8)
+  rewardBalance      Decimal  @default(0) @db.Decimal(18, 8)
+  totalDepositedEver Decimal  @default(0) @db.Decimal(18, 8)
+  totalWithdrawnEver Decimal  @default(0) @db.Decimal(18, 8)
+  totalEarnedEver    Decimal  @default(0) @db.Decimal(18, 8)
+  updatedAt          DateTime @updatedAt
+}
+
+model Investment {
+  id                  String           @id @default(uuid())
+  userId              String
+  user                User             @relation(fields: [userId], references: [id])
+  platformType        PlatformType
+  botType             BotType
+  principalAmount     Decimal          @db.Decimal(18, 8)
+  status              InvestmentStatus @default(ACTIVE)
+  capAmount           Decimal          @db.Decimal(18, 8) // principal * 3
+  totalEarned         Decimal          @default(0) @db.Decimal(18, 8)
+  capRemaining        Decimal          @db.Decimal(18, 8)
+  startDate           DateTime         @default(now())
+  expiryDate          DateTime?
+  autoCompoundEnabled Boolean          @default(false)
+  daysSinceInvestment Int              @default(0)
+  createdAt           DateTime         @default(now())
+
+  dailyProfits           DailyProfit[]
+  compoundLogs           CompoundLog[]
+  teamTierBonusesSourced TeamTierBonus[]
+  transactions           Transaction[]
+}
+
+model DailyProfit {
+  id                String     @id @default(uuid())
+  investmentId      String
+  investment        Investment @relation(fields: [investmentId], references: [id])
+  userId            String
+  user              User       @relation(fields: [userId], references: [id])
+  date              DateTime   @default(now())
+  botType           BotType
+  rateApplied       Decimal    @db.Decimal(8, 4)
+  profitAmount      Decimal    @db.Decimal(18, 8)
+  creditedToTrading Boolean    @default(true)
+  createdAt         DateTime   @default(now())
+}
+
+model Transaction {
+  id                  String            @id @default(uuid())
+  userId              String
+  user                User              @relation("UserTransactions", fields: [userId], references: [id])
+  type                TransactionType
+  amount              Decimal           @db.Decimal(18, 8)
+  currency            String            @default("USDT")
+  network             Network
+  fromWallet          WalletType
+  toWallet            WalletType
+  txHash              String?
+  confirmationCount   Int               @default(0)
+  status              TransactionStatus @default(PENDING)
+  description         String?
+  relatedUserId       String?
+  relatedUser         User?             @relation("RelatedTransactions", fields: [relatedUserId], references: [id])
+  relatedInvestmentId String?
+  relatedInvestment   Investment?       @relation(fields: [relatedInvestmentId], references: [id])
+  feeAmount           Decimal           @default(0) @db.Decimal(18, 8)
+  netAmount           Decimal           @db.Decimal(18, 8)
+  createdAt           DateTime          @default(now())
+  updatedAt           DateTime          @updatedAt
+}
+
+model Deposit {
+  id                   String            @id @default(uuid())
+  userId               String
+  user                 User              @relation(fields: [userId], references: [id])
+  network              Network
+  generatedAddress     String
+  requestedAmount      Decimal           @db.Decimal(18, 8)
+  receivedAmount       Decimal           @default(0) @db.Decimal(18, 8)
+  txHash               String?
+  blockNumber          BigInt?
+  confirmations        Int               @default(0)
+  status               TransactionStatus @default(PENDING)
+  sherFundContribution Decimal           @default(0) @db.Decimal(18, 8)
+  tradingWalletCredit  Decimal           @default(0) @db.Decimal(18, 8)
+  expiresAt            DateTime
+  createdAt            DateTime          @default(now())
+}
+
+model Withdrawal {
+  id                  String            @id @default(uuid())
+  userId              String
+  user                User              @relation(fields: [userId], references: [id])
+  fromWallet          WalletType        @default(MAIN)
+  amountRequested     Decimal           @db.Decimal(18, 8)
+  adminFeeAmount      Decimal           @db.Decimal(18, 8)
+  gravityFlowAmount   Decimal           @db.Decimal(18, 8)
+  earlyExitPenalty    Decimal           @default(0) @db.Decimal(18, 8)
+  totalDeductionPct   Decimal           @db.Decimal(5, 2)
+  netAmountSent       Decimal           @db.Decimal(18, 8)
+  network             Network
+  destinationAddress  String
+  txHash              String?
+  status              TransactionStatus @default(PENDING)
+  daysSinceInvestment Int
+  penaltyTierApplied  String?
+  createdAt           DateTime          @default(now())
+}
+
+model Referral {
+  id           String   @id @default(uuid())
+  referrerId   String
+  referrer     User     @relation("Referrer", fields: [referrerId], references: [id])
+  referredId   String
+  referred     User     @relation("Referred", fields: [referredId], references: [id])
+  tierLevel    Int // 1-10
+  pathFromRoot String[] // Array of user IDs
+  active       Boolean  @default(true)
+  createdAt    DateTime @default(now())
+}
+
+model TeamTierBonus {
+  id                 String     @id @default(uuid())
+  recipientId        String
+  recipient          User       @relation("BonusRecipient", fields: [recipientId], references: [id])
+  sourceUserId       String
+  sourceUser         User       @relation("BonusSource", fields: [sourceUserId], references: [id])
+  tierLevel          Int
+  tierRate           Decimal    @db.Decimal(5, 2)
+  sourceProfitAmount Decimal    @db.Decimal(18, 8)
+  bonusAmountEarned  Decimal    @db.Decimal(18, 8)
+  investmentId       String
+  investment         Investment @relation(fields: [investmentId], references: [id])
+  creditedToReward   Boolean    @default(true)
+  createdAt          DateTime   @default(now())
+}
+
+model GravityFlowEvent {
+  id                String   @id @default(uuid())
+  withdrawingUserId String
+  withdrawingUser   User     @relation("GravityWithdrawer", fields: [withdrawingUserId], references: [id])
+  withdrawalAmount  Decimal  @db.Decimal(18, 8)
+  gravityPoolAmount Decimal  @db.Decimal(18, 8)
+  tierLevel         Int // 1-5
+  recipientUserId   String
+  recipientUser     User     @relation("GravityRecipient", fields: [recipientUserId], references: [id])
+  recipientSharePct Decimal  @db.Decimal(5, 2)
+  amountDistributed Decimal  @db.Decimal(18, 8)
+  createdAt         DateTime @default(now())
+}
+
+model SherFund {
+  cycleId             String         @id @default(uuid())
+  cycleStartDate      DateTime
+  cycleEndDate        DateTime
+  totalPoolAmount     Decimal        @default(0) @db.Decimal(18, 8)
+  distributionStatus  SherFundStatus @default(PENDING)
+  winner1Id           String?
+  winner1Amount       Decimal?       @db.Decimal(18, 8)
+  winner2Id           String?
+  winner2Amount       Decimal?       @db.Decimal(18, 8)
+  winner3Id           String?
+  winner3Amount       Decimal?       @db.Decimal(18, 8)
+  winner4Id           String?
+  winner4Amount       Decimal?       @db.Decimal(18, 8)
+  winner5Id           String?
+  winner5Amount       Decimal?       @db.Decimal(18, 8)
+  rankingSnapshotJson String?        @db.Text
+  distributedAt       DateTime?
+}
+
+model SherFundScore {
+  id                String   @id @default(uuid())
+  userId            String
+  user              User     @relation(fields: [userId], references: [id])
+  cycleId           String
+  newReferralsCount Int      @default(0)
+  teamVolumeAmount  Decimal  @default(0) @db.Decimal(18, 8)
+  consistencyScore  Decimal  @default(0) @db.Decimal(8, 2)
+  totalScore        Decimal  @default(0) @db.Decimal(18, 8)
+  rankPosition      Int?
+  calculatedAt      DateTime @default(now())
+}
+
+model LeadershipRank {
+  id                   String             @id @default(uuid())
+  userId               String
+  user                 User               @relation(fields: [userId], references: [id])
+  rankName             LeadershipRankName
+  rankNumber           Int // 1-7
+  teamBusinessVolume   Decimal            @db.Decimal(18, 8)
+  directsRequired      Int
+  teamRankConditionMet Boolean
+  powerLegConditionMet Boolean
+  achievedAt           DateTime           @default(now())
+  cashRewardAmount     Decimal            @db.Decimal(18, 8)
+  cashRewardPaid       Boolean            @default(false)
+  fastTrackEligible    Boolean            @default(false)
+  fastTrackBonusAmount Decimal?           @db.Decimal(18, 8)
+  fastTrackPaid        Boolean            @default(false)
+  isActiveRank         Boolean            @default(true)
+  gracePeriodStartedAt DateTime?
+  gracePeriodEndsAt    DateTime?
+  monthlyMinimumMet    Boolean            @default(true)
+  ctoPercentage        Decimal?           @db.Decimal(5, 2)
+  lifestyleRewardType  String?
+  createdAt            DateTime           @default(now())
+}
+
+model LeadershipEarnings {
+  id            String   @id @default(uuid())
+  userId        String
+  user          User     @relation(fields: [userId], references: [id])
+  earningType   String // rank-reward, fast-track, matching-bonus, etc
+  amount        Decimal  @db.Decimal(18, 8)
+  relatedUserId String?
+  rankInvolved  String?
+  period        String?
+  status        String   @default("pending") // pending/paid
+  createdAt     DateTime @default(now())
+}
+
+model BTExchangeInvestment {
+  id            String           @id @default(uuid())
+  userId        String
+  user          User             @relation(fields: [userId], references: [id])
+  depositAmount Decimal          @db.Decimal(18, 8)
+  dailyRoiRate  Decimal          @db.Decimal(5, 2)
+  status        InvestmentStatus @default(ACTIVE)
+  totalEarned   Decimal          @default(0) @db.Decimal(18, 8)
+  startDate     DateTime         @default(now())
+  createdAt     DateTime         @default(now())
+}
+
+model BTLevelReward {
+  id                 String   @id @default(uuid())
+  recipientId        String
+  recipient          User     @relation("BTLevelRecipient", fields: [recipientId], references: [id])
+  sourceUserId       String
+  sourceUser         User     @relation("BTLevelSource", fields: [sourceUserId], references: [id])
+  level              Int
+  levelRate          Decimal  @db.Decimal(5, 2)
+  sourceProfitAmount Decimal  @db.Decimal(18, 8)
+  bonusEarned        Decimal  @db.Decimal(18, 8)
+  levelsUnlocked     Int
+  createdAt          DateTime @default(now())
+}
+
+model BTPartnerRank {
+  id                 String   @id @default(uuid())
+  userId             String
+  user               User     @relation(fields: [userId], references: [id])
+  rank               String // V1-V12
+  directsNeeded      Int
+  communityVolumeReq Decimal  @db.Decimal(18, 8)
+  communityRewardPct Decimal  @db.Decimal(5, 2)
+  isQualified        Boolean
+  achievedAt         DateTime @default(now())
+}
+
+model BTSameRankIncome {
+  id                   String   @id @default(uuid())
+  recipientId          String
+  recipient            User     @relation("BTSameRankRecipient", fields: [recipientId], references: [id])
+  sourceUserId         String
+  sourceUser           User     @relation("BTSameRankSource", fields: [sourceUserId], references: [id])
+  rankLevel            String
+  sourceEarningsAmount Decimal  @db.Decimal(18, 8)
+  rewardAmount         Decimal  @db.Decimal(18, 8) // 10%
+  createdAt            DateTime @default(now())
+}
+
+model VIPLevel {
+  level               Int      @id // 0-5
+  minBalanceRequired  Decimal  @db.Decimal(18, 8)
+  benefitsDescription String
+  featuresUnlocked    String[]
+}
+
+model CompoundLog {
+  id                  String     @id @default(uuid())
+  userId              String
+  user                User       @relation(fields: [userId], references: [id])
+  investmentId        String
+  investment          Investment @relation(fields: [investmentId], references: [id])
+  weekNumber          Int
+  profitAccumulated   Decimal    @db.Decimal(18, 8)
+  newInvestmentId     String?
+  newInvestmentAmount Decimal    @db.Decimal(18, 8)
+  processedAt         DateTime   @default(now())
+}
+
+model DepositAddress {
+  id                  String    @id @default(uuid())
+  userId              String
+  user                User      @relation(fields: [userId], references: [id])
+  network             Network
+  address             String    @unique
+  privateKeyEncrypted String
+  isUsed              Boolean   @default(false)
+  lastUsedAt          DateTime?
+  createdAt           DateTime  @default(now())
+}
+
+model AdminSetting {
+  key       String   @id
+  value     String   @db.Text
+  updatedAt DateTime @updatedAt
+}
+
+model Notification {
+  id          String   @id @default(uuid())
+  userId      String
+  user        User     @relation(fields: [userId], references: [id])
+  type        String
+  title       String
+  message     String   @db.Text
+  isRead      Boolean  @default(false)
+  deepLinkUrl String?
+  createdAt   DateTime @default(now())
+}
+
+model AuditLog {
+  id                 String   @id @default(uuid())
+  userId             String?
+  user               User?    @relation(fields: [userId], references: [id])
+  actionType         String
+  ipAddress          String?
+  userAgent          String?
+  requestDetailsJson String?  @db.Text
+  responseStatus     Int?
+  createdAt          DateTime @default(now())
+}
